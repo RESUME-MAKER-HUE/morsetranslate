@@ -1,0 +1,919 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MORSE — Neural Translator</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;800&family=Share+Tech+Mono&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+
+:root {
+  --bg: #060610;
+  --bg2: #0b0b1f;
+  --bg3: #0f0f2a;
+  --panel: rgba(255,255,255,0.03);
+  --border: rgba(99,102,241,0.2);
+  --border2: rgba(99,102,241,0.5);
+  --cyan: #00f5ff;
+  --cyan2: rgba(0,245,255,0.08);
+  --purple: #6366f1;
+  --purple2: rgba(99,102,241,0.12);
+  --pink: #ec4899;
+  --text: #e0e0f8;
+  --muted: rgba(224,224,248,0.4);
+  --morse-dot: #00f5ff;
+  --morse-dash: #6366f1;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Inter', sans-serif;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* Animated grid background */
+.grid-bg {
+  position: fixed;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(99,102,241,0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(99,102,241,0.04) 1px, transparent 1px);
+  background-size: 40px 40px;
+  z-index: 0;
+}
+
+/* Radial glow orbs */
+.orb1 {
+  position: fixed;
+  width: 600px; height: 600px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(99,102,241,0.07) 0%, transparent 70%);
+  top: -200px; left: -150px;
+  pointer-events: none; z-index: 0;
+}
+.orb2 {
+  position: fixed;
+  width: 500px; height: 500px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(0,245,255,0.05) 0%, transparent 70%);
+  bottom: -100px; right: -100px;
+  pointer-events: none; z-index: 0;
+}
+
+.wrapper {
+  position: relative;
+  z-index: 1;
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 0 24px 80px;
+}
+
+/* ====== HEADER ====== */
+header {
+  text-align: center;
+  padding: 56px 0 40px;
+}
+
+.badge {
+  display: inline-block;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 5px;
+  color: var(--cyan);
+  border: 1px solid rgba(0,245,255,0.3);
+  padding: 5px 14px;
+  border-radius: 100px;
+  margin-bottom: 20px;
+  text-transform: uppercase;
+}
+
+h1 {
+  font-family: 'Orbitron', monospace;
+  font-weight: 800;
+  font-size: clamp(36px, 7vw, 72px);
+  letter-spacing: 6px;
+  line-height: 1;
+  background: linear-gradient(135deg, #fff 0%, var(--cyan) 50%, var(--purple) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.subtitle {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 13px;
+  color: var(--muted);
+  letter-spacing: 3px;
+  margin-top: 14px;
+}
+
+.header-morse {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  margin-top: 24px;
+}
+
+.hm-dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--cyan);
+  animation: blink 1.8s infinite;
+}
+.hm-dash {
+  width: 18px; height: 6px;
+  border-radius: 3px;
+  background: var(--purple);
+  animation: blink 1.8s infinite;
+}
+.hm-dot:nth-child(2) { animation-delay: 0.2s; }
+.hm-dash:nth-child(3) { animation-delay: 0.4s; }
+.hm-dot:nth-child(4) { animation-delay: 0.6s; }
+.hm-dash:nth-child(5) { animation-delay: 0.8s; }
+.hm-dot:nth-child(6) { animation-delay: 1s; }
+
+@keyframes blink {
+  0%,100% { opacity: 0.3; }
+  50% { opacity: 1; }
+}
+
+/* ====== MODE TOGGLE ====== */
+.mode-toggle {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 32px;
+}
+
+.toggle-track {
+  display: flex;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 100px;
+  padding: 4px;
+  gap: 2px;
+}
+
+.toggle-opt {
+  font-family: 'Orbitron', monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 2px;
+  padding: 10px 24px;
+  border-radius: 100px;
+  border: none;
+  cursor: pointer;
+  transition: all 0.25s;
+  color: var(--muted);
+  background: transparent;
+}
+
+.toggle-opt.active {
+  background: linear-gradient(135deg, var(--purple), #4f46e5);
+  color: #fff;
+  box-shadow: 0 0 20px rgba(99,102,241,0.4);
+}
+
+/* ====== TRANSLATOR PANEL ====== */
+.translator {
+  display: grid;
+  grid-template-columns: 1fr 60px 1fr;
+  gap: 0;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  overflow: hidden;
+  backdrop-filter: blur(20px);
+  position: relative;
+}
+
+.translator::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--cyan), var(--purple), transparent);
+}
+
+.t-pane {
+  padding: 28px 24px;
+}
+
+.t-pane:first-child {
+  border-right: 1px solid var(--border);
+}
+.t-pane:last-child {
+  border-left: 1px solid var(--border);
+}
+
+.pane-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.pane-label {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 3px;
+  color: var(--cyan);
+  text-transform: uppercase;
+}
+
+.pane-badge {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9px;
+  letter-spacing: 1px;
+  padding: 3px 10px;
+  border-radius: 100px;
+  border: 1px solid var(--border2);
+  color: var(--muted);
+}
+
+textarea {
+  width: 100%;
+  background: rgba(0,0,0,0.3);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text);
+  font-family: 'Inter', sans-serif;
+  font-size: 16px;
+  font-weight: 300;
+  padding: 16px;
+  resize: none;
+  height: 160px;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  line-height: 1.7;
+}
+
+textarea:focus {
+  border-color: rgba(99,102,241,0.6);
+  box-shadow: 0 0 0 3px rgba(99,102,241,0.1), 0 0 20px rgba(99,102,241,0.08);
+}
+
+textarea::placeholder {
+  color: rgba(224,224,248,0.2);
+  font-style: italic;
+}
+
+.output-box {
+  width: 100%;
+  background: rgba(0,0,0,0.4);
+  border: 1px solid rgba(0,245,255,0.15);
+  border-radius: 12px;
+  padding: 16px;
+  height: 160px;
+  overflow-y: auto;
+  cursor: pointer;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  position: relative;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+.output-box:hover {
+  border-color: rgba(0,245,255,0.4);
+  box-shadow: 0 0 20px rgba(0,245,255,0.06);
+}
+
+.output-text {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 18px;
+  color: var(--cyan);
+  letter-spacing: 5px;
+  line-height: 2.2;
+  word-break: break-all;
+}
+
+.output-hint {
+  position: absolute;
+  bottom: 10px; right: 12px;
+  font-size: 9px;
+  letter-spacing: 2px;
+  color: var(--muted);
+  font-family: 'Share Tech Mono', monospace;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.output-box:hover .output-hint { opacity: 1; }
+
+/* Center swap column */
+.swap-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px 0;
+}
+
+.swap-btn {
+  width: 40px; height: 40px;
+  border-radius: 50%;
+  border: 1px solid var(--border2);
+  background: rgba(99,102,241,0.1);
+  color: var(--purple);
+  font-size: 16px;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: all 0.2s;
+}
+
+.swap-btn:hover {
+  background: rgba(99,102,241,0.25);
+  box-shadow: 0 0 16px rgba(99,102,241,0.3);
+  transform: rotate(180deg);
+}
+
+/* ====== ACTION ROW ====== */
+.actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+
+.btn {
+  font-family: 'Orbitron', monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 2px;
+  padding: 13px 28px;
+  border-radius: 100px;
+  border: none;
+  cursor: pointer;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-glow {
+  background: linear-gradient(135deg, var(--purple), #4f46e5);
+  color: #fff;
+  box-shadow: 0 4px 24px rgba(99,102,241,0.35);
+}
+
+.btn-glow:hover {
+  box-shadow: 0 6px 32px rgba(99,102,241,0.55);
+  transform: translateY(-1px);
+}
+
+.btn-outline {
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+
+.btn-outline:hover {
+  border-color: var(--border2);
+  color: var(--text);
+  background: var(--purple2);
+}
+
+.btn-cyan {
+  background: transparent;
+  color: var(--cyan);
+  border: 1px solid rgba(0,245,255,0.3);
+}
+
+.btn-cyan:hover {
+  background: var(--cyan2);
+  box-shadow: 0 0 20px rgba(0,245,255,0.12);
+}
+
+/* ====== STATS BAR ====== */
+.stats-bar {
+  display: flex;
+  gap: 24px;
+  align-items: center;
+  margin-top: 16px;
+  padding: 14px 20px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.stat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stat-dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--cyan);
+  animation: blink 2s infinite;
+}
+
+.stat-label {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: var(--muted);
+}
+
+.stat-val {
+  font-family: 'Orbitron', monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--cyan);
+}
+
+/* ====== MORSE VISUALIZER ====== */
+.viz-panel {
+  margin-top: 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 20px 24px;
+  position: relative;
+  overflow: hidden;
+  min-height: 68px;
+}
+
+.viz-panel::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--purple), transparent);
+}
+
+.viz-label {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 9px;
+  letter-spacing: 3px;
+  color: var(--muted);
+  margin-bottom: 12px;
+  text-transform: uppercase;
+}
+
+.viz-symbols {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  min-height: 28px;
+}
+
+.viz-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--cyan);
+  box-shadow: 0 0 8px rgba(0,245,255,0.6);
+  flex-shrink: 0;
+}
+
+.viz-dash {
+  width: 24px; height: 8px;
+  border-radius: 4px;
+  background: var(--purple);
+  box-shadow: 0 0 8px rgba(99,102,241,0.6);
+  flex-shrink: 0;
+}
+
+.viz-space {
+  width: 12px;
+  flex-shrink: 0;
+}
+
+.viz-wordspace {
+  width: 28px;
+  border-left: 1px solid var(--border2);
+  height: 20px;
+  flex-shrink: 0;
+}
+
+/* ====== REFERENCE SECTION ====== */
+.ref-section {
+  margin-top: 24px;
+}
+
+.section-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.section-title {
+  font-family: 'Orbitron', monospace;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 3px;
+  color: var(--text);
+  text-transform: uppercase;
+}
+
+.section-line {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(to right, var(--border), transparent);
+}
+
+.ref-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 6px;
+}
+
+.ref-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 6px;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.18s;
+  position: relative;
+  overflow: hidden;
+}
+
+.ref-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, var(--purple2), var(--cyan2));
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.ref-card:hover {
+  border-color: var(--border2);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(99,102,241,0.15);
+}
+
+.ref-card:hover::before { opacity: 1; }
+
+.ref-letter {
+  font-family: 'Orbitron', monospace;
+  font-size: 18px;
+  font-weight: 600;
+  color: #fff;
+  position: relative;
+}
+
+.ref-dots {
+  display: flex;
+  justify-content: center;
+  gap: 3px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+  position: relative;
+}
+
+.r-dot {
+  width: 5px; height: 5px;
+  border-radius: 50%;
+  background: var(--cyan);
+  flex-shrink: 0;
+}
+
+.r-dash {
+  width: 14px; height: 5px;
+  border-radius: 2px;
+  background: var(--purple);
+  flex-shrink: 0;
+}
+
+/* ====== TOAST ====== */
+.toast {
+  position: fixed;
+  bottom: 32px;
+  left: 50%;
+  transform: translateX(-50%) translateY(80px);
+  background: rgba(99,102,241,0.9);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--border2);
+  color: #fff;
+  font-family: 'Orbitron', monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 3px;
+  padding: 13px 28px;
+  border-radius: 100px;
+  box-shadow: 0 8px 32px rgba(99,102,241,0.4);
+  transition: transform 0.3s cubic-bezier(.34,1.56,.64,1);
+  z-index: 9999;
+  pointer-events: none;
+}
+
+.toast.show {
+  transform: translateX(-50%) translateY(0);
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+@media(max-width:640px){
+  .translator { grid-template-columns: 1fr; }
+  .swap-col { flex-direction: row; padding: 8px 16px; }
+  .t-pane:first-child { border-right: none; border-bottom: 1px solid var(--border); }
+  .t-pane:last-child { border-left: none; border-top: 1px solid var(--border); }
+}
+</style>
+</head>
+<body>
+
+<div class="grid-bg"></div>
+<div class="orb1"></div>
+<div class="orb2"></div>
+
+<div class="wrapper">
+
+  <!-- HEADER -->
+  <header>
+    <div class="badge">◈ neural signal encoder v2.0</div>
+    <h1>MORSE</h1>
+    <div class="subtitle">REAL-TIME SIGNAL TRANSLATOR</div>
+    <div class="header-morse">
+      <div class="hm-dot"></div>
+      <div class="hm-dash"></div>
+      <div class="hm-dot"></div>
+      <div class="hm-dot"></div>
+      <div class="hm-dash"></div>
+      <div class="hm-dot"></div>
+    </div>
+  </header>
+
+  <!-- MODE TOGGLE -->
+  <div class="mode-toggle">
+    <div class="toggle-track">
+      <button class="toggle-opt active" id="btn-toMorse" onclick="setMode('toMorse')">TEXT → MORSE</button>
+      <button class="toggle-opt" id="btn-toText" onclick="setMode('toText')">MORSE → TEXT</button>
+    </div>
+  </div>
+
+  <!-- TRANSLATOR -->
+  <div class="translator">
+    <!-- INPUT -->
+    <div class="t-pane">
+      <div class="pane-header">
+        <span class="pane-label" id="inLabel">Plain Text</span>
+        <span class="pane-badge" id="inBadge">INPUT</span>
+      </div>
+      <textarea id="inputArea" placeholder="Type your message…" oninput="autoTranslate()"></textarea>
+    </div>
+
+    <!-- SWAP -->
+    <div class="swap-col">
+      <button class="swap-btn" onclick="swapMode()" title="Flip direction">⇄</button>
+    </div>
+
+    <!-- OUTPUT -->
+    <div class="t-pane">
+      <div class="pane-header">
+        <span class="pane-label" id="outLabel">Morse Code</span>
+        <span class="pane-badge" id="outBadge">OUTPUT</span>
+      </div>
+      <div class="output-box" onclick="copyOutput()" id="outputBox">
+        <div class="output-text" id="outputText"></div>
+        <span class="output-hint">CLICK TO COPY</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ACTIONS -->
+  <div class="actions">
+    <button class="btn btn-glow" onclick="translate()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="5,3 19,12 5,21"/></svg>
+      TRANSMIT
+    </button>
+    <button class="btn btn-cyan" onclick="playMorse()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12h8"/></svg>
+      PLAY SIGNAL
+    </button>
+    <button class="btn btn-outline" onclick="clearAll()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      CLEAR
+    </button>
+  </div>
+
+  <!-- STATS -->
+  <div class="stats-bar">
+    <div class="stat">
+      <div class="stat-dot"></div>
+      <span class="stat-label">STATUS</span>
+      <span class="stat-val" id="statusVal">READY</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">CHARS</span>
+      <span class="stat-val" id="charVal">0</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">SIGNALS</span>
+      <span class="stat-val" id="sigVal">0</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">WORDS</span>
+      <span class="stat-val" id="wordVal">0</span>
+    </div>
+  </div>
+
+  <!-- VISUAL SIGNAL BAR -->
+  <div class="viz-panel">
+    <div class="viz-label">◈ signal waveform</div>
+    <div class="viz-symbols" id="vizSymbols"></div>
+  </div>
+
+  <!-- REFERENCE GRID -->
+  <div class="ref-section" style="margin-top:32px;">
+    <div class="section-header">
+      <div class="section-title">Signal Reference</div>
+      <div class="section-line"></div>
+    </div>
+    <div class="ref-grid" id="refGrid"></div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const MORSE = {
+  A:'·—',    B:'—···',  C:'—·—·',
+  D:'—··',   E:'·',     F:'··—·',
+  G:'——·',   H:'····',  I:'··',
+  J:'·———',  K:'—·—',   L:'·—··',
+  M:'——',    N:'—·',    O:'———',
+  P:'·——·',  Q:'——·—',  R:'·—·',
+  S:'···',   T:'—',     U:'··—',
+  V:'···—',  W:'·——',   X:'—··—',
+  Y:'—·——',  Z:'——··',
+  '0':'—————','1':'·————','2':'··———',
+  '3':'···——','4':'····—','5':'·····',
+  '6':'—····','7':'——···','8':'———··','9':'————·'
+};
+const REV = Object.fromEntries(Object.entries(MORSE).map(([k,v])=>[v,k]));
+
+let mode = 'toMorse';
+
+// Build reference grid
+const rg = document.getElementById('refGrid');
+for(const [l,c] of Object.entries(MORSE)){
+  if(isNaN(l)){
+    const d = document.createElement('div');
+    d.className = 'ref-card';
+    d.title = `${l}: ${c}`;
+    d.onclick = ()=>insertChar(l);
+    const syms = c.split('').map(s=>
+      s==='·' ? '<div class="r-dot"></div>' : '<div class="r-dash"></div>'
+    ).join('');
+    d.innerHTML = `<div class="ref-letter">${l}</div><div class="ref-dots">${syms}</div>`;
+    rg.appendChild(d);
+  }
+}
+
+function setMode(m){
+  mode = m;
+  document.getElementById('btn-toMorse').classList.toggle('active', m==='toMorse');
+  document.getElementById('btn-toText').classList.toggle('active', m==='toText');
+  const isT2M = m === 'toMorse';
+  document.getElementById('inLabel').textContent = isT2M ? 'Plain Text' : 'Morse Code';
+  document.getElementById('outLabel').textContent = isT2M ? 'Morse Code' : 'Plain Text';
+  document.getElementById('inputArea').placeholder = isT2M
+    ? 'Type your message…'
+    : 'Enter morse (· or .) separate letters with space, words with /';
+  document.getElementById('inputArea').value = '';
+  document.getElementById('outputText').textContent = '';
+  document.getElementById('vizSymbols').innerHTML = '';
+  updateStats('', '');
+}
+
+function swapMode(){ setMode(mode==='toMorse'?'toText':'toMorse'); }
+
+function textToMorse(t){
+  return t.toUpperCase().split('').map(c=> c===' '?'/':MORSE[c]||'?').join(' ');
+}
+function morseToText(m){
+  const norm = m.replace(/\./g,'·').replace(/-/g,'—');
+  return norm.split(' / ').map(w=>
+    w.trim().split(' ').map(s=>REV[s.trim()]||'?').join('')
+  ).join(' ');
+}
+
+function translate(){
+  const inp = document.getElementById('inputArea').value;
+  if(!inp.trim()){ showToast('NO INPUT'); return; }
+  const result = mode==='toMorse' ? textToMorse(inp) : morseToText(inp);
+  document.getElementById('outputText').textContent = result;
+  buildViz(mode==='toMorse' ? result : inp);
+  updateStats(inp, result);
+  setStatus('ENCODED');
+  setTimeout(()=>setStatus('READY'), 2000);
+}
+
+function autoTranslate(){
+  const inp = document.getElementById('inputArea').value;
+  if(!inp.trim()){
+    document.getElementById('outputText').textContent='';
+    document.getElementById('vizSymbols').innerHTML='';
+    updateStats('','');
+    return;
+  }
+  const result = mode==='toMorse' ? textToMorse(inp) : morseToText(inp);
+  document.getElementById('outputText').textContent = result;
+  buildViz(mode==='toMorse' ? result : inp);
+  updateStats(inp, result);
+}
+
+function buildViz(morseStr){
+  const v = document.getElementById('vizSymbols');
+  v.innerHTML = '';
+  const norm = morseStr.replace(/\./g,'·').replace(/-/g,'—');
+  const parts = norm.split(' ');
+  parts.forEach((p,i)=>{
+    if(p==='/'){ const sp=document.createElement('div'); sp.className='viz-wordspace'; v.appendChild(sp); return; }
+    [...p].forEach(s=>{
+      const el=document.createElement('div');
+      el.className = s==='·'?'viz-dot':'viz-dash';
+      v.appendChild(el);
+    });
+    if(i<parts.length-1 && parts[i+1]!='/'){
+      const sp=document.createElement('div'); sp.className='viz-space'; v.appendChild(sp);
+    }
+  });
+}
+
+function updateStats(inp, out){
+  document.getElementById('charVal').textContent = inp.length;
+  const sig = (out.match(/[·—\.\-]/g)||[]).length;
+  document.getElementById('sigVal').textContent = sig;
+  const words = inp.trim() ? inp.trim().split(/\s+/).length : 0;
+  document.getElementById('wordVal').textContent = words;
+}
+
+function setStatus(s){ document.getElementById('statusVal').textContent = s; }
+
+function clearAll(){
+  document.getElementById('inputArea').value='';
+  document.getElementById('outputText').textContent='';
+  document.getElementById('vizSymbols').innerHTML='';
+  updateStats('','');
+  showToast('CLEARED');
+}
+
+function copyOutput(){
+  const t = document.getElementById('outputText').textContent;
+  if(!t){ showToast('NOTHING TO COPY'); return; }
+  navigator.clipboard.writeText(t).then(()=>showToast('SIGNAL COPIED'));
+}
+
+function insertChar(c){
+  if(mode!=='toMorse') return;
+  const ta = document.getElementById('inputArea');
+  const s = ta.selectionStart;
+  ta.value = ta.value.slice(0,s)+c+ta.value.slice(ta.selectionEnd);
+  ta.selectionStart = ta.selectionEnd = s+1;
+  ta.focus(); autoTranslate();
+}
+
+function showToast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),2000);
+}
+
+async function playMorse(){
+  const morse = mode==='toMorse'
+    ? document.getElementById('outputText').textContent
+    : document.getElementById('inputArea').value;
+  if(!morse.trim()){ showToast('NOTHING TO PLAY'); return; }
+  const ctx = new (window.AudioContext||window.webkitAudioContext)();
+  const unit = 0.07;
+  let time = ctx.currentTime + 0.1;
+  const norm = morse.replace(/\./g,'·').replace(/-/g,'—');
+  for(const ch of norm){
+    if(ch==='·'){ beep(ctx,time,unit,800); time+=unit*1.3; }
+    else if(ch==='—'){ beep(ctx,time,unit*3,600); time+=unit*3.3; }
+    else if(ch===' '){ time+=unit*2; }
+    else if(ch==='/'){ time+=unit*5; }
+  }
+  showToast('TRANSMITTING…');
+  setTimeout(()=>showToast('SIGNAL COMPLETE'), (time-ctx.currentTime)*1000);
+}
+
+function beep(ctx,t,dur,freq){
+  const o=ctx.createOscillator(), g=ctx.createGain();
+  o.connect(g); g.connect(ctx.destination);
+  o.frequency.value=freq; o.type='sine';
+  g.gain.setValueAtTime(0,t);
+  g.gain.linearRampToValueAtTime(0.35,t+0.006);
+  g.gain.setValueAtTime(0.35,t+dur-0.006);
+  g.gain.linearRampToValueAtTime(0,t+dur);
+  o.start(t); o.stop(t+dur);
+}
+</script>
+</body>
+</html>
